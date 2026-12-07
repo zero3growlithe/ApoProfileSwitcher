@@ -151,7 +151,7 @@
                                             <TextBlock Text="{Binding DisplayName}" FontSize="12" TextTrimming="CharacterEllipsis" />
                                             <TextBlock Style="{StaticResource HintStyle}" Margin="0,0,0,0">
                                                 <Run Text="form factor: " />
-                                                <Run Text="{Binding FormFactorName}" />
+                                                <Run Text="{Binding FormFactorName, Mode=OneWay}" />
                                             </TextBlock>
                                         </StackPanel>
                                     </DataTemplate>

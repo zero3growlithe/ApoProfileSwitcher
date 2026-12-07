@@ -27,6 +27,7 @@ public partial class ProfileWindow : Window
 
     private readonly AppController controller;
     private readonly ObservableCollection<ProfileRowViewModel> rows = new ObservableCollection<ProfileRowViewModel>();
+    private readonly List<ProfileRowViewModel> naturalOrderRows = new List<ProfileRowViewModel>();
     private bool hasBeenActivated;
     private bool autoHideSuspended;
 
@@ -74,6 +75,8 @@ public partial class ProfileWindow : Window
         FooterHintText.Text = twoColumns
             ? "0-9 and A-Z switch profiles. The same key again hides the window. Esc hides."
             : "Press 0-9 or A-Z to switch. The same key again hides the window. Esc hides.";
+
+        ApplyDisplayOrder();
     }
 
     /// <summary>Creates the native handle while the window is still hidden, so the hotkey can bind to it.</summary>
@@ -160,14 +163,7 @@ public partial class ProfileWindow : Window
     {
         IReadOnlyList<ProfileDefinition> profiles = controller.Profiles;
 
-        for (int index = rows.Count - 1; index >= 0; index--)
-        {
-            if (controller.FindProfile(rows[index].Name) == null)
-            {
-                rows.RemoveAt(index);
-            }
-        }
-
+        naturalOrderRows.Clear();
         for (int index = 0; index < profiles.Count; index++)
         {
             ProfileDefinition profile = profiles[index];
@@ -176,13 +172,22 @@ public partial class ProfileWindow : Window
             {
                 row = new ProfileRowViewModel();
                 row.Name = profile.Name;
-                int insertIndex = index < rows.Count ? index : rows.Count;
-                rows.Insert(insertIndex, row);
             }
             row.HotkeyLabel = profile.HotkeyLabel;
             row.MappingHint = BuildMappingHint(profile.Name);
             row.IsActive = string.Equals(profile.Name, controller.ActiveProfileName, StringComparison.OrdinalIgnoreCase);
+            naturalOrderRows.Add(row);
         }
+
+        for (int index = rows.Count - 1; index >= 0; index--)
+        {
+            if (controller.FindProfile(rows[index].Name) == null)
+            {
+                rows.RemoveAt(index);
+            }
+        }
+
+        ApplyDisplayOrder();
 
         if (profiles.Count == 0)
         {
@@ -193,6 +198,62 @@ public partial class ProfileWindow : Window
         else
         {
             EmptyText.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>
+    /// Puts the rows in the order the panel draws them. A UniformGrid fills left to right, so with two
+    /// columns the source list is interleaved: the first half becomes the left column, top to bottom,
+    /// and the second half the right column.
+    /// </summary>
+    private void ApplyDisplayOrder()
+    {
+        int columnCount = ProfileListColumns >= AppSettings.MaximumProfileListColumns
+            ? AppSettings.MaximumProfileListColumns
+            : AppSettings.MinimumProfileListColumns;
+
+        List<ProfileRowViewModel> displayOrder = new List<ProfileRowViewModel>(naturalOrderRows.Count);
+        if (columnCount <= AppSettings.MinimumProfileListColumns || naturalOrderRows.Count == 0)
+        {
+            displayOrder.AddRange(naturalOrderRows);
+        }
+        else
+        {
+            int rowCount = (naturalOrderRows.Count + columnCount - 1) / columnCount;
+            for (int rowIndex = 0; rowIndex < rowCount; rowIndex++)
+            {
+                for (int columnIndex = 0; columnIndex < columnCount; columnIndex++)
+                {
+                    int sourceIndex = (columnIndex * rowCount) + rowIndex;
+                    if (sourceIndex < naturalOrderRows.Count)
+                    {
+                        displayOrder.Add(naturalOrderRows[sourceIndex]);
+                    }
+                }
+            }
+        }
+
+        bool orderUnchanged = displayOrder.Count == rows.Count;
+        if (orderUnchanged)
+        {
+            for (int index = 0; index < displayOrder.Count; index++)
+            {
+                if (!ReferenceEquals(displayOrder[index], rows[index]))
+                {
+                    orderUnchanged = false;
+                    break;
+                }
+            }
+        }
+        if (orderUnchanged)
+        {
+            return;
+        }
+
+        rows.Clear();
+        foreach (ProfileRowViewModel row in displayOrder)
+        {
+            rows.Add(row);
         }
     }
 

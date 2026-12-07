@@ -12,7 +12,7 @@
     <RootNamespace>ApoProfileSwitcher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
     <Authors>zero3growlithe</Authors>
     <Product>Equalizer APO Profile Switcher</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
