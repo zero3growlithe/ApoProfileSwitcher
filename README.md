@@ -1,0 +1,137 @@
+# Equalizer APO Profile Switcher
+
+A tray application that switches Equalizer APO configurations by replacing the contents of
+`config.txt` with one of your own preset files, and switches automatically when the Windows default
+playback device changes — including the case where the internal speakers and the headphone jack share
+ONE endpoint.
+
+![icon](Assets/app.png)
+
+## What it does
+
+- **Profile list on a hotkey.** A configurable global hotkey opens a small dark window with every
+  `.txt` file from your preset folder. Press `1`-`9`, `0` or `A`-`Z` to switch; press the same key
+  again and the window hides back to the tray. `Esc` hides it too. Rows can also be clicked.
+- **Automatic switching per device.** Every device Windows reports can be mapped to a profile. When
+  the default output changes, the mapped profile is written to `config.txt`.
+- **Shared speakers/headphones endpoint.** Laptops normally expose only one playback device and
+  rename it when a jack is inserted. Mark that device as *Speakers and headphone jack on one device*
+  and give it two profiles — the app decides from the jack signals which one applies.
+- **Override, with or without remembering.** Picking a profile by hand always wins immediately. With
+  *Remember a manually chosen profile for the current device* on, it is also stored as that device's
+  profile and survives device switches and restarts. Turned off, the mapping takes over again the
+  next time the device changes.
+- **Tray icon** with the profile list, settings, reload and exit.
+- **Backups.** The previous `config.txt` is copied to a backups folder before every write (last 20
+  are kept).
+
+## Requirements
+
+- Windows 10 or 11 (x64).
+- [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) installed, with the config file
+  normally at `C:\Program Files\EqualizerAPO\config\config.txt`.
+- Administrator rights: the app writes into the Equalizer APO install folder, so the executable is
+  built with a `requireAdministrator` manifest. Windows asks once at launch.
+- Either the self-contained build (no .NET needed) or the framework-dependent build plus the
+  .NET 8 Desktop Runtime.
+
+## First run
+
+1. Start the executable, accept the UAC prompt.
+2. The app creates `%APPDATA%\ApoProfileSwitcher\` with `settings.json`, a `Presets` folder (seeded
+   with three example presets) and a `Backups` folder.
+3. Press the hotkey (default `Ctrl+Alt+O`) — or double click the tray icon — and the profile list
+   appears.
+4. Open **Settings** to pick your real config path, preset folder and device mappings.
+
+Put `portable.flag` next to the executable to keep `settings.json`, presets and backups in the
+program folder instead of `%APPDATA%`.
+
+## Profiles and hotkeys
+
+Any `.txt` in the preset folder is a profile; the file name (without extension) is the profile name.
+Files are ordered naturally (`02` before `10`), and the first 36 get hotkeys `1`-`9`, `0`, then
+`A`-`Z`. Everything after that is reachable through the mouse or the tray menu.
+
+A preset is a plain Equalizer APO config file, so it can use any command Equalizer APO understands:
+
+```
+Preamp: -6 dB
+Filter 1: ON PK Fc 45 Hz Gain 6 dB Q 0.7
+Filter 2: ON PK Fc 110 Hz Gain 4 dB Q 0.9
+```
+
+The whole file is copied, so `Device:` / `Include:` lines inside a preset work exactly as they do
+when Equalizer APO loads the file itself.
+
+## Device mappings
+
+Select a device in **Settings → Devices** and choose one of:
+
+- **No profile for this device** — nothing happens automatically for it.
+- **Always use one profile** — the device's fixed profile.
+- **Speakers and headphone jack on one device (detect the jack)** — one endpoint, two profiles.
+- **This device IS the headphone endpoint** — Windows shows the headphones as their own device; the
+  chosen profile applies whenever that device is the default output.
+
+Resolution order for the current device: **saved override → device mapping → fallback profile.**
+Nothing is written when none of them matches.
+
+## Headphone jack detection on a shared endpoint
+
+Windows has no single API for "is a plug in the jack". The app reads the endpoint properties that
+drivers actually change and lets you tune which signals count:
+
+1. **Device name keywords** (default: `headphone`, `headset`, `słuchawki`) — Realtek and most laptop
+   drivers rename the endpoint to *Headphones* while a plug is inserted, and back to *Speakers* when
+   it is pulled out.
+2. **Endpoint form factor** — `PKEY_AudioEndpoint_FormFactor` reports `Headphones` (3) or
+   `Headset` (5) on many drivers.
+3. **Jack sub type** — `PKEY_AudioEndpoint_JackSubType` is a GUID some drivers only publish while a
+   jack is connected. It is off by default because plenty of drivers publish it permanently.
+
+**Settings → Headphone jack detection** shows a live diagnostics block with the exact values the app
+sees for the current device (name, raw form factor, jack sub type, verdict and the internal context
+key). If your laptop reports none of the signals, the app cannot tell the two states apart — the
+diagnostics panel is the fastest way to find out, and the keyword list usually fixes it.
+
+Because the two states are remembered separately, a saved override applies to speakers or to
+headphones on their own.
+
+## Autostart
+
+**Start with Windows** registers a scheduled task (`schtasks /SC ONLOGON /RL HIGHEST`), which starts
+the app elevated at logon with no UAC prompt. If task creation fails, the app falls back to the
+`HKCU\...\Run` key — that variant does show a UAC prompt at logon, and the settings window says
+which one is active.
+
+## Data locations
+
+| What | Where |
+| --- | --- |
+| Settings | `%APPDATA%\ApoProfileSwitcher\settings.json` (or next to the exe in portable mode) |
+| Presets | `%APPDATA%\ApoProfileSwitcher\Presets` by default, editable in the settings |
+| Config backups | `%APPDATA%\ApoProfileSwitcher\Backups` |
+
+`settings.json` keeps the device mappings, overrides, hotkey and flags; deleting it resets the app
+to defaults.
+
+## Troubleshooting
+
+- **"Could not write the Equalizer APO config"** — the path is wrong, or the app lost its elevated
+  rights. Check the config path in the settings; the app must run as administrator.
+- **Hotkey does nothing** — another application owns the combination; Windows refuses the
+  registration and the app shows a balloon at startup. Pick another combination in the settings.
+- **The profile did not change** — press *Reload presets* after adding files, and check that the
+  preset folder is the one the app reads (shown in the settings window).
+- **Equalizer APO did not apply the new config** — Equalizer APO reloads `config.txt` on change; if
+  it does not, its configurator is probably filtering devices, or the APO is disabled for that
+  endpoint in the Equalizer APO Configurator.
+
+## Building
+
+The repository builds on GitHub Actions (`.github/workflows/build.yml`, `windows-latest`, .NET 8)
+and publishes two artifacts per push:
+
+- `ApoProfileSwitcher-win-x64` — self-contained single file.
+- `ApoProfileSwitcher-win-x64-framework` — small, needs the .NET 8 Desktop Runtime.

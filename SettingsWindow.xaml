@@ -1,0 +1,232 @@
+<Window x:Class="ApoProfileSwitcher.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Profile Switcher settings"
+        Width="780"
+        SizeToContent="Height"
+        MaxHeight="820"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="True"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI"
+        Foreground="{StaticResource ForegroundBrush}"
+        PreviewKeyDown="OnWindowPreviewKeyDown"
+        Closed="OnWindowClosed">
+
+    <Border CornerRadius="10"
+            Background="{StaticResource WindowBackgroundBrush}"
+            BorderBrush="{StaticResource LineBrush}"
+            BorderThickness="1">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.5" Color="Black" />
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Background="Transparent" MouseLeftButtonDown="OnHeaderMouseDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="16,12,6,6">
+                    <TextBlock Text="Profile Switcher settings" Style="{StaticResource ChromeTitleStyle}" />
+                    <TextBlock x:Name="StorageText" Style="{StaticResource HintStyle}" Text="" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="Close" Style="{StaticResource SmallButtonStyle}" Margin="0,12,16,0" VerticalAlignment="Top" Click="OnCloseButtonClick" />
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" MaxHeight="640" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="16,4,10,0">
+                <StackPanel Margin="0,0,6,0">
+
+                    <!-- ── Files ── -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Equalizer APO files" Style="{StaticResource SectionHeaderStyle}" />
+
+                            <TextBlock Text="Equalizer APO config (its contents are replaced on every switch)" Style="{StaticResource FieldLabelStyle}" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox Grid.Column="0" x:Name="ConfigPathBox" />
+                                <Button Grid.Column="1" Content="Browse..." Margin="8,0,0,0" Click="OnBrowseConfigClick" />
+                            </Grid>
+
+                            <TextBlock Text="Preset folder" Style="{StaticResource FieldLabelStyle}" Margin="0,10,0,3" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox Grid.Column="0" x:Name="PresetFolderBox" />
+                                <Button Grid.Column="1" Content="Browse..." Margin="8,0,0,0" Click="OnBrowsePresetFolderClick" />
+                            </Grid>
+
+                            <TextBlock Style="{StaticResource HintStyle}"
+                                       Text="Every .txt file in the preset folder becomes a profile. Files are ordered by name (numbers compared as numbers), and the first 36 get the keys 1-9, 0, then A-Z." />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ── Window, hotkey, startup ── -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Window, hotkey and startup" Style="{StaticResource SectionHeaderStyle}" />
+
+                            <TextBlock Text="Keyboard shortcut that opens the profile list" Style="{StaticResource FieldLabelStyle}" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="HotkeyButton" Content="Ctrl+Alt+O" MinWidth="150" Click="OnHotkeyButtonClick" />
+                                <TextBlock x:Name="HotkeyHintText" Style="{StaticResource HintStyle}" Margin="10,0,0,0" VerticalAlignment="Center" Text="Click, then press a combination. Esc cancels." />
+                            </StackPanel>
+
+                            <CheckBox x:Name="HideWhenDeactivatedCheck" Content="Hide the window when it loses focus" Margin="0,12,0,3" />
+                            <CheckBox x:Name="KeepTrayIconCheck" Content="Keep a tray icon (right click for the profile list)" />
+                            <CheckBox x:Name="StartWithWindowsCheck" Content="Start with Windows" />
+                            <CheckBox x:Name="StartHiddenCheck" Content="Start hidden in the tray" />
+                            <TextBlock x:Name="StartupModeText" Style="{StaticResource HintStyle}" Text="" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ── Automatic switching ── -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Automatic switching" Style="{StaticResource SectionHeaderStyle}" />
+
+                            <CheckBox x:Name="AutoSwitchCheck" Content="Switch the profile when the default playback device changes" Margin="0,0,0,6" />
+                            <CheckBox x:Name="SaveOverrideCheck" Content="Remember a manually chosen profile for the current device" />
+                            <TextBlock Style="{StaticResource HintStyle}"
+                                       Text="With this on, picking a profile by hand (hotkey, click or tray menu) is stored as that device's profile and wins over the mapping below. Internal speakers and the headphone jack are remembered separately." />
+
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Fallback profile for unmapped devices" Style="{StaticResource FieldLabelStyle}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                <ComboBox Grid.Column="1" x:Name="FallbackProfileBox" HorizontalAlignment="Left" MinWidth="240" SelectionChanged="OnFallbackProfileChanged" />
+                            </Grid>
+
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="How often the default device is checked" Style="{StaticResource FieldLabelStyle}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                <ComboBox Grid.Column="1" x:Name="IntervalBox" HorizontalAlignment="Left" MinWidth="240" SelectionChanged="OnIntervalChanged" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ── Devices ── -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Devices" Style="{StaticResource SectionHeaderStyle}" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Content="Refresh list" Style="{StaticResource SmallButtonStyle}" Click="OnRefreshDevicesClick" />
+                            </Grid>
+
+                            <ListBox x:Name="DeviceList" MaxHeight="170" Margin="0,0,0,10" SelectionChanged="OnDeviceSelectionChanged">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel ToolTip="{Binding DeviceId}">
+                                            <TextBlock Text="{Binding DisplayName}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Style="{StaticResource HintStyle}" Margin="0,0,0,0">
+                                                <Run Text="form factor: " />
+                                                <Run Text="{Binding FormFactorName}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+
+                            <TextBlock x:Name="SelectedDeviceText" Style="{StaticResource FieldLabelStyle}" Text="Select a device to map a profile to it." />
+
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Mapping" Style="{StaticResource FieldLabelStyle}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                <ComboBox Grid.Column="1" x:Name="MappingKindBox" HorizontalAlignment="Left" MinWidth="360" SelectionChanged="OnMappingKindChanged" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Profile for this device" Style="{StaticResource FieldLabelStyle}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                <ComboBox Grid.Column="1" x:Name="DeviceProfileBox" HorizontalAlignment="Left" MinWidth="360" SelectionChanged="OnDeviceProfileChanged" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Profile with the jack unplugged" Style="{StaticResource FieldLabelStyle}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                <ComboBox Grid.Column="1" x:Name="SpeakerProfileBox" HorizontalAlignment="Left" MinWidth="360" SelectionChanged="OnSpeakerProfileChanged" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Profile with the jack plugged in" Style="{StaticResource FieldLabelStyle}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                <ComboBox Grid.Column="1" x:Name="HeadphoneProfileBox" HorizontalAlignment="Left" MinWidth="360" SelectionChanged="OnHeadphoneProfileChanged" />
+                            </Grid>
+
+                            <TextBlock x:Name="MappingHintText" Style="{StaticResource HintStyle}" Text="" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ── Jack detection ── -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Headphone jack detection" Style="{StaticResource SectionHeaderStyle}" />
+
+                            <CheckBox x:Name="JackEnabledCheck" Content="Detect headphones on a shared speakers/headphones endpoint" Margin="0,0,0,6" />
+                            <TextBlock Style="{StaticResource HintStyle}"
+                                       Text="Laptops usually expose the internal speakers and the headphone jack as ONE device. In that case map the device as &quot;Speakers and headphone jack&quot; above, and the app decides from the signals below which profile to use." />
+
+                            <TextBlock Text="Headphone keywords in the device name (comma separated)" Style="{StaticResource FieldLabelStyle}" Margin="0,10,0,3" />
+                            <TextBox x:Name="KeywordsBox" />
+
+                            <CheckBox x:Name="UseFormFactorCheck" Content="Also use the endpoint form factor (Headphones / Headset)" Margin="0,8,0,0" />
+                            <CheckBox x:Name="UseJackSubTypeCheck" Content="Also use a reported jack sub type (driver dependent, off by default)" />
+
+                            <Border Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,10,0,0">
+                                <TextBlock x:Name="DiagnosticsText" Style="{StaticResource HintStyle}" Margin="0" Text="Reading the current device..." />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+            </ScrollViewer>
+
+            <Grid Grid.Row="2" Margin="16,10,16,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" x:Name="FooterStatusText" Style="{StaticResource HintStyle}" Margin="0" VerticalAlignment="Center" Text="" />
+                <Button Grid.Column="1" Content="Save" Style="{StaticResource PrimaryButtonStyle}" MinWidth="90" Margin="8,0,0,0" Click="OnSaveButtonClick" />
+                <Button Grid.Column="2" Content="Close" MinWidth="90" Margin="8,0,0,0" Click="OnCloseButtonClick" />
+            </Grid>
+        </Grid>
+    </Border>
+</Window>
