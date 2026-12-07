@@ -23,6 +23,7 @@ public sealed class ProfileRowViewModel : INotifyPropertyChanged
             }
             name = value;
             Raise(nameof(Name));
+            Raise(nameof(Tooltip));
         }
     }
 
@@ -52,6 +53,7 @@ public sealed class ProfileRowViewModel : INotifyPropertyChanged
             mappingHint = value;
             Raise(nameof(MappingHint));
             Raise(nameof(MappingHintVisibility));
+            Raise(nameof(Tooltip));
         }
     }
 
@@ -78,6 +80,12 @@ public sealed class ProfileRowViewModel : INotifyPropertyChanged
     public Visibility MappingHintVisibility
     {
         get { return string.IsNullOrEmpty(mappingHint) ? Visibility.Collapsed : Visibility.Visible; }
+    }
+
+    /// <summary>Full text for the row tooltip, because a compact row trims long names.</summary>
+    public string Tooltip
+    {
+        get { return string.IsNullOrEmpty(mappingHint) ? name : name + " - " + mappingHint; }
     }
 
     private void Raise(string propertyName)

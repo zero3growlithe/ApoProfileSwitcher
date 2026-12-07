@@ -21,6 +21,11 @@ ONE endpoint.
   *Remember a manually chosen profile for the current device* on, it is also stored as that device's
   profile and survives device switches and restarts. Turned off, the mapping takes over again the
   next time the device changes.
+- **Compact profile rows** — one line per profile (hotkey badge, name, what the profile is bound
+  to, ACTIVE marker), so around seventeen entries fit on screen at once.
+- **One or two columns** — the `1 col` / `2 col` button in the profile list header switches the grid
+  and remembers the choice in `settings.json`; there is also a checkbox in Settings. Two columns
+  double the visible entries at 780 px wide.
 - **Tray icon** (its own WinForms message loop, so it does not depend on the WPF window state)
   with the profile list, settings, the Equalizer APO editor and configurator, autostart, reload and
   exit.

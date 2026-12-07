@@ -97,6 +97,7 @@
                             <CheckBox x:Name="KeepTrayIconCheck" Content="Keep a tray icon (right click for the profile list)" />
                             <CheckBox x:Name="StartWithWindowsCheck" Content="Run on Windows login (elevated task, no UAC prompt)" />
                             <CheckBox x:Name="StartHiddenCheck" Content="Start hidden in the tray" />
+                            <CheckBox x:Name="TwoColumnsCheck" Content="Show the profile list in two columns" />
                             <TextBlock x:Name="StartupModeText" Style="{StaticResource HintStyle}" Text="" />
                         </StackPanel>
                     </Border>

@@ -84,6 +84,7 @@ public partial class SettingsWindow : Window
         KeepTrayIconCheck.IsChecked = workingSettings.KeepTrayIcon;
         StartWithWindowsCheck.IsChecked = workingSettings.StartWithWindows;
         StartHiddenCheck.IsChecked = workingSettings.StartHiddenToTray;
+        TwoColumnsCheck.IsChecked = workingSettings.ProfileListColumns >= AppSettings.MaximumProfileListColumns;
 
         AutoSwitchCheck.IsChecked = workingSettings.AutoSwitchEnabled;
         SaveOverrideCheck.IsChecked = workingSettings.SaveOverrideForDevice;
@@ -338,6 +339,9 @@ public partial class SettingsWindow : Window
         workingSettings.HideWhenDeactivated = HideWhenDeactivatedCheck.IsChecked == true;
         workingSettings.KeepTrayIcon = KeepTrayIconCheck.IsChecked == true;
         workingSettings.StartHiddenToTray = StartHiddenCheck.IsChecked == true;
+        workingSettings.ProfileListColumns = TwoColumnsCheck.IsChecked == true
+            ? AppSettings.MaximumProfileListColumns
+            : AppSettings.MinimumProfileListColumns;
         workingSettings.AutoSwitchEnabled = AutoSwitchCheck.IsChecked == true;
         workingSettings.SaveOverrideForDevice = SaveOverrideCheck.IsChecked == true;
 

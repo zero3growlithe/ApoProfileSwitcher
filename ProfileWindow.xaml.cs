@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using ApoProfileSwitcher.Models;
 using ApoProfileSwitcher.Services;
@@ -14,6 +16,15 @@ namespace ApoProfileSwitcher;
 
 public partial class ProfileWindow : Window
 {
+    private const double OneColumnWidth = 430;
+    private const double TwoColumnWidth = 780;
+
+    public static readonly DependencyProperty ProfileListColumnsProperty = DependencyProperty.Register(
+        nameof(ProfileListColumns),
+        typeof(int),
+        typeof(ProfileWindow),
+        new PropertyMetadata(AppSettings.MinimumProfileListColumns, OnProfileListColumnsChanged));
+
     private readonly AppController controller;
     private readonly ObservableCollection<ProfileRowViewModel> rows = new ObservableCollection<ProfileRowViewModel>();
     private bool hasBeenActivated;
@@ -25,6 +36,44 @@ public partial class ProfileWindow : Window
         InitializeComponent();
         ProfileList.ItemsSource = rows;
         RefreshFromController();
+    }
+
+    /// <summary>How many columns the profile list uses (1 or 2). Bound by the items panel.</summary>
+    public int ProfileListColumns
+    {
+        get { return (int)GetValue(ProfileListColumnsProperty); }
+        set { SetValue(ProfileListColumnsProperty, value); }
+    }
+
+    private static void OnProfileListColumnsChanged(DependencyObject sender, DependencyPropertyChangedEventArgs eventArguments)
+    {
+        ProfileWindow? window = sender as ProfileWindow;
+        if (window != null)
+        {
+            window.ApplyColumnLayout();
+        }
+    }
+
+    /// <summary>Resizes the window and relabels the toggle so one and two columns both look deliberate.</summary>
+    private void ApplyColumnLayout()
+    {
+        bool twoColumns = ProfileListColumns >= AppSettings.MaximumProfileListColumns;
+        int columnCount = twoColumns ? AppSettings.MaximumProfileListColumns : AppSettings.MinimumProfileListColumns;
+        Width = twoColumns ? TwoColumnWidth : OneColumnWidth;
+
+        UniformGrid? profilePanel = FindProfilePanel();
+        if (profilePanel != null && profilePanel.Columns != columnCount)
+        {
+            profilePanel.Columns = columnCount;
+        }
+
+        ColumnsButton.Content = twoColumns ? "2 col" : "1 col";
+        ColumnsButton.ToolTip = twoColumns
+            ? "Showing two columns. Click for one column."
+            : "Showing one column. Click for two columns.";
+        FooterHintText.Text = twoColumns
+            ? "0-9 and A-Z switch profiles. The same key again hides the window. Esc hides."
+            : "Press 0-9 or A-Z to switch. The same key again hides the window. Esc hides.";
     }
 
     /// <summary>Creates the native handle while the window is still hidden, so the hotkey can bind to it.</summary>
@@ -90,6 +139,17 @@ public partial class ProfileWindow : Window
             status = string.IsNullOrEmpty(status) ? source : status + " · " + source;
         }
         StatusText.Text = status;
+
+        int configuredColumns = controller.Settings.ProfileListColumns;
+        if (configuredColumns < AppSettings.MinimumProfileListColumns
+            || configuredColumns > AppSettings.MaximumProfileListColumns)
+        {
+            configuredColumns = AppSettings.MinimumProfileListColumns;
+        }
+        if (ProfileListColumns != configuredColumns)
+        {
+            ProfileListColumns = configuredColumns;
+        }
 
         SyncRows();
     }
@@ -281,6 +341,36 @@ public partial class ProfileWindow : Window
         StatusText.Text = message;
     }
 
+    private void OnWindowLoaded(object sender, RoutedEventArgs eventArguments)
+    {
+        ApplyColumnLayout();
+    }
+
+    private UniformGrid? FindProfilePanel()
+    {
+        return FindUniformGrid(ProfileList);
+    }
+
+    private static UniformGrid? FindUniformGrid(DependencyObject parent)
+    {
+        int childCount = VisualTreeHelper.GetChildrenCount(parent);
+        for (int index = 0; index < childCount; index++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(parent, index);
+            UniformGrid? grid = child as UniformGrid;
+            if (grid != null)
+            {
+                return grid;
+            }
+            UniformGrid? nested = FindUniformGrid(child);
+            if (nested != null)
+            {
+                return nested;
+            }
+        }
+        return null;
+    }
+
     private void FocusProfileList()
     {
         Activate();
@@ -367,6 +457,16 @@ public partial class ProfileWindow : Window
     {
         controller.ReloadProfiles();
         RefreshFromController();
+    }
+
+    private void OnColumnsButtonClick(object sender, RoutedEventArgs eventArguments)
+    {
+        int requestedColumns = ProfileListColumns >= AppSettings.MaximumProfileListColumns
+            ? AppSettings.MinimumProfileListColumns
+            : AppSettings.MaximumProfileListColumns;
+        controller.UpdateProfileListColumns(requestedColumns);
+        ProfileListColumns = requestedColumns;
+        FocusProfileList();
     }
 
     private void OnOpenApoEditorClick(object sender, RoutedEventArgs eventArguments)

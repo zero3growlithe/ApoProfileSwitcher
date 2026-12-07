@@ -176,6 +176,11 @@ public static class SettingsService
         {
             settings.DevicePollMilliseconds = 1500;
         }
+        if (settings.ProfileListColumns < AppSettings.MinimumProfileListColumns
+            || settings.ProfileListColumns > AppSettings.MaximumProfileListColumns)
+        {
+            settings.ProfileListColumns = AppSettings.MinimumProfileListColumns;
+        }
     }
 
     private static string ResolveStorageFolder()

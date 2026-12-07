@@ -127,6 +127,10 @@ public sealed class AppSettings
 {
     public const string DefaultConfigPath = @"C:\Program Files\EqualizerAPO\config\config.txt";
 
+    public const int MinimumProfileListColumns = 1;
+
+    public const int MaximumProfileListColumns = 2;
+
     public string EqualizerApoConfigPath { get; set; } = DefaultConfigPath;
 
     public string PresetFolderPath { get; set; } = string.Empty;
@@ -149,6 +153,9 @@ public sealed class AppSettings
     public bool StartHiddenToTray { get; set; } = true;
 
     public int DevicePollMilliseconds { get; set; } = 1500;
+
+    /// <summary>How many columns the profile picker shows: 1 or 2.</summary>
+    public int ProfileListColumns { get; set; } = MinimumProfileListColumns;
 
     public string FallbackProfileName { get; set; } = string.Empty;
 

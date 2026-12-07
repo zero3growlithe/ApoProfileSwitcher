@@ -73,6 +73,30 @@ public sealed class AppController : IDisposable
         Poll();
     }
 
+    /// <summary>Stores how many columns the profile picker uses and writes it to disk right away.</summary>
+    public void UpdateProfileListColumns(int columnCount)
+    {
+        int requestedColumns = columnCount;
+        if (requestedColumns < AppSettings.MinimumProfileListColumns)
+        {
+            requestedColumns = AppSettings.MinimumProfileListColumns;
+        }
+        if (requestedColumns > AppSettings.MaximumProfileListColumns)
+        {
+            requestedColumns = AppSettings.MaximumProfileListColumns;
+        }
+        if (settings.ProfileListColumns == requestedColumns)
+        {
+            return;
+        }
+        settings.ProfileListColumns = requestedColumns;
+        if (!SettingsService.Save(settings, out string error) && !string.IsNullOrEmpty(error))
+        {
+            statusMessage = "the column setting could not be saved: " + error;
+        }
+        RaiseStateChanged();
+    }
+
     public void ReloadProfiles()
     {
         profiles = ProfileService.LoadProfiles(settings.PresetFolderPath, out string? error);
