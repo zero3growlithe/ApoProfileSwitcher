@@ -67,6 +67,7 @@ public static class SettingsService
         if (settings == null)
         {
             settings = new AppSettings();
+            settings.IsConfigured = false;
             if (notice == null)
             {
                 notice = "Started with a fresh configuration.";
@@ -92,6 +93,24 @@ public static class SettingsService
             error = exception.Message;
             return false;
         }
+    }
+
+    public static AppSettings Clone(AppSettings source)
+    {
+        try
+        {
+            string json = JsonSerializer.Serialize(source);
+            AppSettings? clone = JsonSerializer.Deserialize<AppSettings>(json);
+            if (clone != null)
+            {
+                return clone;
+            }
+        }
+        catch (Exception exception)
+        {
+            LogService.Error("settings could not be cloned", exception);
+        }
+        return new AppSettings();
     }
 
     public static void EnsureFolders(AppSettings settings)

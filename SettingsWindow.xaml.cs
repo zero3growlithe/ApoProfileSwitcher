@@ -28,11 +28,19 @@ public partial class SettingsWindow : Window
         controller = appController;
         InitializeComponent();
 
-        workingSettings = CloneSettings(controller.Settings);
-        PopulateStaticChoices();
-        LoadControls();
-        RefreshDevices();
-        UpdateDiagnostics();
+        try
+        {
+            workingSettings = CloneSettings(controller.Settings);
+            PopulateStaticChoices();
+            LoadControls();
+            RefreshDevices();
+            UpdateDiagnostics();
+        }
+        catch (Exception exception)
+        {
+            LogService.Error("the settings window could not load its state", exception);
+            FooterStatusText.Text = "Could not load the settings: " + exception.Message;
+        }
 
         diagnosticsTimer.Interval = TimeSpan.FromSeconds(1);
         diagnosticsTimer.Tick += OnDiagnosticsTick;
@@ -91,7 +99,7 @@ public partial class SettingsWindow : Window
         SelectMappingKind(DeviceMappingKind.None);
 
         StorageText.Text = "Settings file: " + SettingsService.SettingsFilePath + (SettingsService.IsPortable ? "  (portable mode)" : string.Empty);
-        StartupModeText.Text = "Autostart is currently: " + AutostartService.DescribeStartupMode() + ".";
+        StartupModeText.Text = "Autostart is currently: reading...";
 
         isSyncing = false;
     }
@@ -124,6 +132,7 @@ public partial class SettingsWindow : Window
     private void RefreshDevices()
     {
         devices = AudioDeviceService.EnumerateOutputDevices();
+        LogService.Info("settings: enumerated " + devices.Count + " playback devices");
         DeviceList.ItemsSource = null;
         DeviceList.ItemsSource = devices;
 
@@ -534,7 +543,7 @@ public partial class SettingsWindow : Window
         }
         workingSettings.StartWithWindows = AutostartService.IsEnabled();
         StartWithWindowsCheck.IsChecked = workingSettings.StartWithWindows;
-        StartupModeText.Text = "Autostart is currently: " + AutostartService.DescribeStartupMode() + ".";
+        RefreshAutostartText();
 
         if (!SettingsService.Save(workingSettings, out string saveError))
         {
@@ -565,6 +574,68 @@ public partial class SettingsWindow : Window
     private void OnCloseButtonClick(object sender, RoutedEventArgs eventArguments)
     {
         Close();
+    }
+
+    public void ApplyExternalSettings(AppSettings settings)
+    {
+        try
+        {
+            workingSettings = SettingsService.Clone(settings);
+            LoadControls();
+            LoadMappingEditor();
+            UpdateDiagnostics();
+            RefreshAutostartText();
+        }
+        catch (Exception exception)
+        {
+            LogService.Error("the settings window could not pick up the new settings", exception);
+        }
+    }
+
+    private void OnWindowLoaded(object sender, RoutedEventArgs eventArguments)
+    {
+        RefreshAutostartText();
+    }
+
+    private void RefreshAutostartText()
+    {
+        try
+        {
+            StartupModeText.Text = "Autostart is currently: " + AutostartService.DescribeStartupMode()
+                + ". Log file: " + LogService.LogFilePath;
+        }
+        catch (Exception exception)
+        {
+            LogService.Error("the autostart state could not be read", exception);
+            StartupModeText.Text = "Autostart state unknown. Log file: " + LogService.LogFilePath;
+        }
+    }
+
+    private void OnOpenApoEditorClick(object sender, RoutedEventArgs eventArguments)
+    {
+        App? application = Application.Current as App;
+        if (application != null)
+        {
+            application.OpenEqualizerApoEditor();
+        }
+    }
+
+    private void OnOpenApoConfiguratorClick(object sender, RoutedEventArgs eventArguments)
+    {
+        App? application = Application.Current as App;
+        if (application != null)
+        {
+            application.OpenEqualizerApoConfigurator();
+        }
+    }
+
+    private void OnOpenLogClick(object sender, RoutedEventArgs eventArguments)
+    {
+        App? application = Application.Current as App;
+        if (application != null)
+        {
+            application.OpenLogFile();
+        }
     }
 
     private void OnWindowClosed(object? sender, EventArgs eventArguments)

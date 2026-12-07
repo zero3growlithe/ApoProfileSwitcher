@@ -368,4 +368,13 @@ public partial class ProfileWindow : Window
         controller.ReloadProfiles();
         RefreshFromController();
     }
+
+    private void OnOpenApoEditorClick(object sender, RoutedEventArgs eventArguments)
+    {
+        App? application = Application.Current as App;
+        if (application != null)
+        {
+            application.OpenEqualizerApoEditor();
+        }
+    }
 }

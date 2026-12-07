@@ -14,6 +14,7 @@
         FontFamily="Segoe UI"
         Foreground="{StaticResource ForegroundBrush}"
         PreviewKeyDown="OnWindowPreviewKeyDown"
+        Loaded="OnWindowLoaded"
         Closed="OnWindowClosed">
 
     <Border CornerRadius="10"
@@ -71,6 +72,11 @@
                                 <Button Grid.Column="1" Content="Browse..." Margin="8,0,0,0" Click="OnBrowsePresetFolderClick" />
                             </Grid>
 
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button Content="Open Equalizer APO editor" Style="{StaticResource SmallButtonStyle}" Click="OnOpenApoEditorClick" />
+                                <Button Content="Open configurator" Style="{StaticResource SmallButtonStyle}" Margin="8,0,0,0" Click="OnOpenApoConfiguratorClick" />
+                            </StackPanel>
+
                             <TextBlock Style="{StaticResource HintStyle}"
                                        Text="Every .txt file in the preset folder becomes a profile. Files are ordered by name (numbers compared as numbers), and the first 36 get the keys 1-9, 0, then A-Z." />
                         </StackPanel>
@@ -89,7 +95,7 @@
 
                             <CheckBox x:Name="HideWhenDeactivatedCheck" Content="Hide the window when it loses focus" Margin="0,12,0,3" />
                             <CheckBox x:Name="KeepTrayIconCheck" Content="Keep a tray icon (right click for the profile list)" />
-                            <CheckBox x:Name="StartWithWindowsCheck" Content="Start with Windows" />
+                            <CheckBox x:Name="StartWithWindowsCheck" Content="Run on Windows login (elevated task, no UAC prompt)" />
                             <CheckBox x:Name="StartHiddenCheck" Content="Start hidden in the tray" />
                             <TextBlock x:Name="StartupModeText" Style="{StaticResource HintStyle}" Text="" />
                         </StackPanel>
@@ -222,10 +228,12 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0" x:Name="FooterStatusText" Style="{StaticResource HintStyle}" Margin="0" VerticalAlignment="Center" Text="" />
-                <Button Grid.Column="1" Content="Save" Style="{StaticResource PrimaryButtonStyle}" MinWidth="90" Margin="8,0,0,0" Click="OnSaveButtonClick" />
-                <Button Grid.Column="2" Content="Close" MinWidth="90" Margin="8,0,0,0" Click="OnCloseButtonClick" />
+                <Button Grid.Column="1" Content="Open log" Style="{StaticResource SmallButtonStyle}" Margin="8,0,0,0" Click="OnOpenLogClick" />
+                <Button Grid.Column="2" Content="Save" Style="{StaticResource PrimaryButtonStyle}" MinWidth="90" Margin="8,0,0,0" Click="OnSaveButtonClick" />
+                <Button Grid.Column="3" Content="Close" MinWidth="90" Margin="8,0,0,0" Click="OnCloseButtonClick" />
             </Grid>
         </Grid>
     </Border>

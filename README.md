@@ -21,7 +21,15 @@ ONE endpoint.
   *Remember a manually chosen profile for the current device* on, it is also stored as that device's
   profile and survives device switches and restarts. Turned off, the mapping takes over again the
   next time the device changes.
-- **Tray icon** with the profile list, settings, reload and exit.
+- **Tray icon** (its own WinForms message loop, so it does not depend on the WPF window state)
+  with the profile list, settings, the Equalizer APO editor and configurator, autostart, reload and
+  exit.
+- **Equalizer APO's own windows** are one click away: *Open Equalizer APO editor* starts
+  `Editor.exe`, *Open configurator* starts `Configurator.exe`, both resolved from the configured
+  config path. They inherit the app's elevated rights, which the editor needs.
+- **Log file.** Everything that can fail is written to `%APPDATA%\ApoProfileSwitcher\log.txt`;
+  **Settings → Open log** opens it. An unexpected crash shows the reason and the log path instead of
+  disappearing silently.
 - **Backups.** The previous `config.txt` is copied to a backups folder before every write (last 20
   are kept).
 
@@ -37,12 +45,18 @@ ONE endpoint.
 
 ## First run
 
-1. Start the executable, accept the UAC prompt.
-2. The app creates `%APPDATA%\ApoProfileSwitcher\` with `settings.json`, a `Presets` folder (seeded
-   with three example presets) and a `Backups` folder.
-3. Press the hotkey (default `Ctrl+Alt+O`) — or double click the tray icon — and the profile list
-   appears.
-4. Open **Settings** to pick your real config path, preset folder and device mappings.
+1. Start the executable, accept the UAC prompt. **Only one copy can run** — starting it again just
+   brings the running one to the front.
+2. A setup window asks for two paths: the Equalizer APO config file (**Detect** finds it in the usual
+   Program Files locations) and your presets folder (**Create default folder** creates
+   `%APPDATA%\ApoProfileSwitcher\Presets` and seeds three example presets in it). *Later* keeps the
+   defaults; nothing is blocked.
+3. The profile list opens. Press the hotkey (default `Ctrl+Alt+O`) — or double click the tray icon —
+   any time later.
+4. Open **Settings** to refine paths, device mappings, the hotkey and autostart.
+
+The setup window appears once: `settings.json` remembers that it has been answered
+(`IsConfigured`).
 
 Put `portable.flag` next to the executable to keep `settings.json`, presets and backups in the
 program folder instead of `%APPDATA%`.
@@ -98,12 +112,12 @@ diagnostics panel is the fastest way to find out, and the keyword list usually f
 Because the two states are remembered separately, a saved override applies to speakers or to
 headphones on their own.
 
-## Autostart
+## Run on Windows login
 
-**Start with Windows** registers a scheduled task (`schtasks /SC ONLOGON /RL HIGHEST`), which starts
-the app elevated at logon with no UAC prompt. If task creation fails, the app falls back to the
-`HKCU\...\Run` key — that variant does show a UAC prompt at logon, and the settings window says
-which one is active.
+**Run on Windows login** (settings window, or the same entry in the tray menu) registers a scheduled
+task (`schtasks /SC ONLOGON /RL HIGHEST`), which starts the app elevated at logon with no UAC
+prompt. If task creation fails, the app falls back to the `HKCU\...\Run` key — that variant does
+show a UAC prompt at logon, and the settings window says which one is active.
 
 ## Data locations
 
@@ -112,12 +126,19 @@ which one is active.
 | Settings | `%APPDATA%\ApoProfileSwitcher\settings.json` (or next to the exe in portable mode) |
 | Presets | `%APPDATA%\ApoProfileSwitcher\Presets` by default, editable in the settings |
 | Config backups | `%APPDATA%\ApoProfileSwitcher\Backups` |
+| Log | `%APPDATA%\ApoProfileSwitcher\log.txt` |
 
 `settings.json` keeps the device mappings, overrides, hotkey and flags; deleting it resets the app
 to defaults.
 
 ## Troubleshooting
 
+- **No tray icon on Windows 11** — Windows 11 puts new tray icons in the hidden overflow area
+  first: click the `^` chevron next to the clock and drag the icon onto the taskbar. The app also
+  writes `tray icon visible: True/False` and any failure to `log.txt`; if the tray cannot start at
+  all, the window is shown instead so the app never becomes unreachable.
+- **Settings window does not open** — the reason (with a stack trace) is in `log.txt`, and the app
+  now shows it in a dialog instead of dying.
 - **"Could not write the Equalizer APO config"** — the path is wrong, or the app lost its elevated
   rights. Check the config path in the settings; the app must run as administrator.
 - **Hotkey does nothing** — another application owns the combination; Windows refuses the

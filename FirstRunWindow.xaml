@@ -1,0 +1,92 @@
+<Window x:Class="ApoProfileSwitcher.FirstRunWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Equalizer APO Profile Switcher setup"
+        Width="660"
+        SizeToContent="Height"
+        MaxHeight="720"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="True"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI"
+        Foreground="{StaticResource ForegroundBrush}"
+        PreviewKeyDown="OnWindowPreviewKeyDown"
+        Closing="OnWindowClosing">
+
+    <Border CornerRadius="10"
+            Background="{StaticResource WindowBackgroundBrush}"
+            BorderBrush="{StaticResource LineBrush}"
+            BorderThickness="1">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="20" ShadowDepth="3" Opacity="0.5" Color="Black" />
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0" Margin="18,14,18,6">
+                <TextBlock Text="Welcome - two paths and you are set" Style="{StaticResource ChromeTitleStyle}" FontSize="15" />
+                <TextBlock Style="{StaticResource HintStyle}"
+                           Text="The switcher replaces the contents of the Equalizer APO config file with one of your presets. Tell it where that file and your presets live; both can be changed later in the settings." />
+            </StackPanel>
+
+            <ScrollViewer Grid.Row="1" MaxHeight="520" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="18,4,12,0">
+                <StackPanel Margin="0,0,6,0">
+
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="1. Equalizer APO config file" Style="{StaticResource SectionHeaderStyle}" />
+
+                            <TextBox x:Name="ConfigPathBox" />
+
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Content="Detect" Style="{StaticResource SmallButtonStyle}" Click="OnDetectConfigClick" />
+                                <Button Content="Browse..." Style="{StaticResource SmallButtonStyle}" Margin="8,0,0,0" Click="OnBrowseConfigClick" />
+                            </StackPanel>
+
+                            <TextBlock Style="{StaticResource HintStyle}"
+                                       Text="Usually C:\Program Files\EqualizerAPO\config\config.txt. Detect looks for it in the usual Program Files locations." />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="2. Presets folder" Style="{StaticResource SectionHeaderStyle}" />
+
+                            <TextBox x:Name="PresetFolderBox" />
+
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Content="Create default folder" Style="{StaticResource SmallButtonStyle}" Click="OnCreateDefaultFolderClick" />
+                                <Button Content="Browse..." Style="{StaticResource SmallButtonStyle}" Margin="8,0,0,0" Click="OnBrowsePresetFolderClick" />
+                            </StackPanel>
+
+                            <TextBlock x:Name="PresetHintText" Style="{StaticResource HintStyle}"
+                                       Text="Every .txt file in this folder becomes a profile, and the first 36 get the keys 1-9, 0, then A-Z." />
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+            </ScrollViewer>
+
+            <Grid Grid.Row="2" Margin="18,10,18,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0" x:Name="StatusText" Style="{StaticResource HintStyle}" Margin="0" VerticalAlignment="Center" Text="" />
+
+                <Button Grid.Column="1" Content="Later" MinWidth="90" Margin="8,0,0,0" Click="OnLaterClick" />
+                <Button Grid.Column="2" Content="Start" Style="{StaticResource PrimaryButtonStyle}" MinWidth="110" Margin="8,0,0,0" Click="OnStartClick" />
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

@@ -235,6 +235,7 @@ public sealed class AppController : IDisposable
         if (string.IsNullOrEmpty(desiredProfileName))
         {
             statusMessage = "No profile is mapped to " + (observedState == null ? "this device" : observedState.DeviceDisplayName) + ".";
+            LogService.Info("no profile mapped for context " + (observedState == null ? "none" : observedState.ContextKey));
             return;
         }
 
@@ -275,6 +276,8 @@ public sealed class AppController : IDisposable
         activeProfileName = profile.Name;
         UpdateConfigStamp();
         statusMessage = (manual ? "Switched to " : "Auto-switched to ") + profile.Name;
+        LogService.Info("applied '" + profile.Name + "' (manual=" + manual + ") because "
+            + (observedState == null ? "unknown context" : observedState.ContextKey));
 
         if (manual && settings.SaveOverrideForDevice && observedState != null)
         {

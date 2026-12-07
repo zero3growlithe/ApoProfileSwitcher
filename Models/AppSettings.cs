@@ -131,6 +131,9 @@ public sealed class AppSettings
 
     public string PresetFolderPath { get; set; } = string.Empty;
 
+    /// <summary>False until the first-run wizard has been answered once.</summary>
+    public bool IsConfigured { get; set; } = false;
+
     public HotkeyDefinition ShowWindowHotkey { get; set; } = new HotkeyDefinition();
 
     public bool HideWhenDeactivated { get; set; } = true;

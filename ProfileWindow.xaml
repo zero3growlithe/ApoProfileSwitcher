@@ -152,6 +152,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <TextBlock Grid.Column="0"
@@ -162,6 +163,13 @@
                            Text="Press 0-9 or A-Z to switch. The same key again hides the window. Esc hides." />
 
                 <Button Grid.Column="1"
+                        Content="Equalizer APO"
+                        ToolTip="Opens the Equalizer APO Configuration Editor (Editor.exe)"
+                        Style="{StaticResource SmallButtonStyle}"
+                        Margin="8,0,0,0"
+                        Click="OnOpenApoEditorClick" />
+
+                <Button Grid.Column="2"
                         Content="Reload presets"
                         Style="{StaticResource SmallButtonStyle}"
                         Margin="8,0,0,0"

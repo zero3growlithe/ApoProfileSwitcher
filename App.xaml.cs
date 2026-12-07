@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Windows;
+using System.Windows.Resources;
 using System.Windows.Threading;
 using ApoProfileSwitcher.Models;
 using ApoProfileSwitcher.Services;
@@ -11,6 +13,7 @@ namespace ApoProfileSwitcher;
 public partial class App : Application
 {
     public const string ShowEventName = @"Local\ApoProfileSwitcher.Show";
+    public const string MutexName = @"Local\ApoProfileSwitcher.SingleInstance";
 
     private Mutex? singleInstanceMutex;
     private TrayService? trayService;
@@ -21,6 +24,7 @@ public partial class App : Application
     private string lastMenuSignature = string.Empty;
     private bool ownsMutex;
     private bool isExiting;
+    private bool autostartEnabled;
 
     public AppController Controller { get; private set; } = null!;
 
@@ -32,19 +36,27 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs eventArguments)
     {
         base.OnStartup(eventArguments);
+        InstallGlobalExceptionHandlers();
+        LogService.Info("=== Equalizer APO Profile Switcher starting ===");
 
-        singleInstanceMutex = new Mutex(true, @"Local\ApoProfileSwitcher.SingleInstance", out bool createdNew);
-        ownsMutex = createdNew;
-        if (!createdNew)
+        if (!TryTakeSingleInstanceLock())
         {
+            LogService.Info("another instance owns the lock: asking it to show and exiting this one");
             SignalRunningInstance();
             Shutdown();
             return;
         }
 
         AppSettings settings = SettingsService.Load(out string? notice);
+        if (notice != null)
+        {
+            LogService.Info("settings notice: " + notice);
+        }
         SettingsService.EnsureFolders(settings);
-        SettingsService.Save(settings, out string saveError);
+        if (!SettingsService.Save(settings, out string saveError))
+        {
+            LogService.Error("startup settings could not be written: " + saveError, null);
+        }
 
         Controller = new AppController(settings);
         Controller.StateChanged += OnControllerStateChanged;
@@ -52,41 +64,52 @@ public partial class App : Application
         profileWindow = new ProfileWindow(Controller);
         profileWindow.PrepareHandle();
 
-        trayService = new TrayService();
+        trayService = new TrayService(LoadIconBytes());
         WireTrayEvents();
-        trayService.SetVisible(settings.KeepTrayIcon);
+        bool trayRunning = trayService.Start(settings.KeepTrayIcon);
+        if (!trayRunning)
+        {
+            LogService.Error("tray icon is not available, the window will be shown instead", null);
+        }
 
         hotkeyService = new GlobalHotkeyService();
         hotkeyService.Pressed += OnHotkeyPressed;
         ApplyHotkey();
 
+        autostartEnabled = AutostartService.IsEnabled();
         Controller.Start();
         StartShowRequestListener();
 
-        bool startHidden = settings.StartHiddenToTray || HasArgument(eventArguments.Args, "--tray");
-        if (startHidden && !settings.KeepTrayIcon)
+        bool showWindow = !settings.StartHiddenToTray || HasArgument(eventArguments.Args, "--tray");
+        if (!settings.IsConfigured)
         {
-            startHidden = false;
+            ShowFirstRunWizard(settings);
+            settings = Controller.Settings;
+            showWindow = true;
+        }
+        if (!trayRunning || !settings.KeepTrayIcon)
+        {
+            // without a tray icon a hidden window would be unreachable
+            showWindow = true;
         }
 
-        if (!startHidden)
+        RefreshUserInterface();
+
+        if (showWindow)
         {
             ShowProfileWindow();
         }
         else if (!string.IsNullOrEmpty(notice))
         {
-            trayService?.ShowBalloon("Equalizer APO Profile Switcher", notice);
-        }
-
-        if (!string.IsNullOrEmpty(saveError))
-        {
-            trayService?.ShowBalloon("Settings not saved", saveError);
+            trayService.ShowBalloon("Equalizer APO Profile Switcher", notice);
         }
     }
 
     protected override void OnExit(ExitEventArgs eventArguments)
     {
         isExiting = true;
+        LogService.Info("=== exiting ===");
+
         if (hotkeyService != null)
         {
             hotkeyService.Dispose();
@@ -104,6 +127,8 @@ public partial class App : Application
         ReleaseMutex();
         base.OnExit(eventArguments);
     }
+
+    // ── Public entry points used by the windows ──
 
     public void ShowProfileWindow()
     {
@@ -123,16 +148,36 @@ public partial class App : Application
             return;
         }
 
-        settingsWindow = new SettingsWindow(Controller);
-        if (profileWindow != null && profileWindow.IsVisible)
+        try
         {
-            settingsWindow.Owner = profileWindow;
-            profileWindow.SuspendAutoHide(true);
+            LogService.Info("opening the settings window");
+            settingsWindow = new SettingsWindow(Controller);
+            if (profileWindow != null && profileWindow.IsVisible)
+            {
+                profileWindow.SuspendAutoHide(true);
+                settingsWindow.Owner = profileWindow;
+            }
+            settingsWindow.SettingsApplied += OnSettingsApplied;
+            settingsWindow.Closed += OnSettingsWindowClosed;
+            settingsWindow.Show();
+            settingsWindow.Activate();
         }
-        settingsWindow.SettingsApplied += OnSettingsApplied;
-        settingsWindow.Closed += OnSettingsWindowClosed;
-        settingsWindow.Show();
-        settingsWindow.Activate();
+        catch (Exception exception)
+        {
+            LogService.Error("the settings window could not be opened", exception);
+            settingsWindow = null;
+            if (profileWindow != null)
+            {
+                profileWindow.SuspendAutoHide(false);
+            }
+            MessageBox.Show(
+                "The settings window could not be opened:" + Environment.NewLine + Environment.NewLine
+                + exception.GetType().Name + ": " + exception.Message + Environment.NewLine + Environment.NewLine
+                + "Details were written to:" + Environment.NewLine + LogService.LogFilePath,
+                "Equalizer APO Profile Switcher",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
     }
 
     public void SwitchToProfileFromMenu(string profileName)
@@ -143,32 +188,86 @@ public partial class App : Application
         }
         Controller.SwitchToProfile(profileName, out string message);
         RefreshUserInterface();
-        if (profileWindow != null && profileWindow.IsVisible)
+    }
+
+    public void OpenEqualizerApoEditor()
+    {
+        OpenEqualizerApoTool(true);
+    }
+
+    public void OpenEqualizerApoConfigurator()
+    {
+        OpenEqualizerApoTool(false);
+    }
+
+    public void OpenLogFile()
+    {
+        EqualizerApoLauncher.OpenInExplorer(LogService.LogFilePath, out string error);
+        if (!string.IsNullOrEmpty(error) && trayService != null)
         {
-            profileWindow.RefreshFromController();
+            trayService.ShowBalloon("Log file", error);
         }
     }
 
-    private void OnSettingsApplied(object? sender, AppSettings updatedSettings)
+    public void ToggleAutostart()
     {
-        SettingsService.Save(updatedSettings, out string saveError);
-        Controller.ApplySettings(updatedSettings);
-        ApplyHotkey();
+        bool currentlyEnabled = AutostartService.IsEnabled();
+        bool applied = AutostartService.SetEnabled(!currentlyEnabled, out string message);
+        autostartEnabled = AutostartService.IsEnabled();
+        LogService.Info("autostart toggle -> " + applied + ": " + message);
+
+        Controller.Settings.StartWithWindows = autostartEnabled;
+        SettingsService.Save(Controller.Settings, out string saveError);
+        if (!string.IsNullOrEmpty(saveError))
+        {
+            LogService.Error("settings not saved after the autostart toggle: " + saveError, null);
+        }
+
+        lastMenuSignature = string.Empty;
+        RefreshUserInterface();
+        if (settingsWindow != null)
+        {
+            settingsWindow.ApplyExternalSettings(Controller.Settings);
+        }
         if (trayService != null)
         {
-            trayService.SetVisible(updatedSettings.KeepTrayIcon);
+            trayService.ShowBalloon(applied ? "Run on Windows login" : "Autostart failed", message);
         }
-        RefreshUserInterface();
     }
 
-    private void OnSettingsWindowClosed(object? sender, EventArgs eventArguments)
+    // ── First run ──
+
+    private void ShowFirstRunWizard(AppSettings settings)
     {
-        settingsWindow = null;
-        if (profileWindow != null)
+        try
         {
-            profileWindow.SuspendAutoHide(false);
+            FirstRunWindow wizard = new FirstRunWindow(settings);
+            bool? accepted = wizard.ShowDialog();
+            AppSettings result = wizard.ResultSettings ?? settings;
+            result.IsConfigured = true;
+
+            if (!SettingsService.Save(result, out string saveError))
+            {
+                LogService.Error("first run settings could not be saved: " + saveError, null);
+            }
+            Controller.ApplySettings(result);
+            ApplyHotkey();
+            if (trayService != null)
+            {
+                trayService.SetVisible(result.KeepTrayIcon);
+            }
+            LogService.Info("first run wizard finished, accepted=" + (accepted == true)
+                + ", config=" + result.EqualizerApoConfigPath + ", presets=" + result.PresetFolderPath);
+        }
+        catch (Exception exception)
+        {
+            LogService.Error("first run wizard failed", exception);
+            settings.IsConfigured = true;
+            SettingsService.Save(settings, out string saveError);
         }
     }
+
+    // ── Tray wiring (events arrive on the tray thread, so every handler marshals) ──
 
     private void WireTrayEvents()
     {
@@ -180,33 +279,83 @@ public partial class App : Application
         trayService.SettingsRequested += OnTraySettingsRequested;
         trayService.ReloadRequested += OnTrayReloadRequested;
         trayService.ExitRequested += OnTrayExitRequested;
+        trayService.OpenEditorRequested += OnTrayOpenEditorRequested;
+        trayService.OpenConfiguratorRequested += OnTrayOpenConfiguratorRequested;
+        trayService.AutostartToggleRequested += OnTrayAutostartToggleRequested;
         trayService.ProfileRequested += OnTrayProfileRequested;
     }
 
     private void OnTrayShowRequested(object? sender, EventArgs eventArguments)
     {
-        ShowProfileWindow();
+        RunOnUserInterface(ShowProfileWindow);
     }
 
     private void OnTraySettingsRequested(object? sender, EventArgs eventArguments)
     {
-        ShowSettingsWindow();
+        RunOnUserInterface(ShowSettingsWindow);
     }
 
     private void OnTrayReloadRequested(object? sender, EventArgs eventArguments)
     {
-        Controller.ReloadProfiles();
-        RefreshUserInterface();
+        RunOnUserInterface(delegate
+        {
+            Controller.ReloadProfiles();
+            RefreshUserInterface();
+        });
     }
 
     private void OnTrayExitRequested(object? sender, EventArgs eventArguments)
     {
-        ExitApplication();
+        RunOnUserInterface(ExitApplication);
+    }
+
+    private void OnTrayOpenEditorRequested(object? sender, EventArgs eventArguments)
+    {
+        RunOnUserInterface(OpenEqualizerApoEditor);
+    }
+
+    private void OnTrayOpenConfiguratorRequested(object? sender, EventArgs eventArguments)
+    {
+        RunOnUserInterface(OpenEqualizerApoConfigurator);
+    }
+
+    private void OnTrayAutostartToggleRequested(object? sender, EventArgs eventArguments)
+    {
+        RunOnUserInterface(ToggleAutostart);
     }
 
     private void OnTrayProfileRequested(object? sender, string profileName)
     {
-        SwitchToProfileFromMenu(profileName);
+        RunOnUserInterface(delegate { SwitchToProfileFromMenu(profileName); });
+    }
+
+    // ── Settings window callbacks ──
+
+    private void OnSettingsApplied(object? sender, AppSettings updatedSettings)
+    {
+        SettingsService.Save(updatedSettings, out string saveError);
+        if (!string.IsNullOrEmpty(saveError))
+        {
+            LogService.Error("settings not saved: " + saveError, null);
+        }
+        Controller.ApplySettings(updatedSettings);
+        ApplyHotkey();
+        autostartEnabled = AutostartService.IsEnabled();
+        if (trayService != null)
+        {
+            trayService.SetVisible(updatedSettings.KeepTrayIcon);
+        }
+        lastMenuSignature = string.Empty;
+        RefreshUserInterface();
+    }
+
+    private void OnSettingsWindowClosed(object? sender, EventArgs eventArguments)
+    {
+        settingsWindow = null;
+        if (profileWindow != null)
+        {
+            profileWindow.SuspendAutoHide(false);
+        }
     }
 
     private void OnHotkeyPressed(object? sender, EventArgs eventArguments)
@@ -237,12 +386,14 @@ public partial class App : Application
 
         if (trayService != null)
         {
-            trayService.UpdateTooltip(Controller.ActiveProfileName, Controller.Observed == null ? string.Empty : Controller.Observed.DeviceDisplayName);
+            trayService.UpdateTooltip(Controller.ActiveProfileName,
+                Controller.Observed == null ? string.Empty : Controller.Observed.DeviceDisplayName);
+
             string menuSignature = BuildMenuSignature();
             if (!string.Equals(menuSignature, lastMenuSignature, StringComparison.Ordinal))
             {
                 lastMenuSignature = menuSignature;
-                trayService.RebuildMenu(Controller.Profiles, Controller.ActiveProfileName);
+                trayService.RebuildMenu(Controller.Profiles, Controller.ActiveProfileName, autostartEnabled);
             }
         }
 
@@ -255,7 +406,8 @@ public partial class App : Application
     private string BuildMenuSignature()
     {
         List<string> parts = new List<string>();
-        parts.Add(Controller.ActiveProfileName);
+        parts.Add("autostart=" + autostartEnabled);
+        parts.Add("active=" + Controller.ActiveProfileName);
         foreach (ProfileDefinition profile in Controller.Profiles)
         {
             parts.Add(profile.Name + ":" + profile.HotkeyLabel);
@@ -271,9 +423,29 @@ public partial class App : Application
         }
 
         bool registered = hotkeyService.Register(profileWindow, Controller.Settings.ShowWindowHotkey, out string error);
-        if (!registered && trayService != null)
+        if (registered)
         {
-            trayService.ShowBalloon("Hotkey not registered", error);
+            LogService.Info("hotkey registered: " + Controller.Settings.ShowWindowHotkey.Describe());
+        }
+        else
+        {
+            LogService.Error("hotkey not registered: " + error, null);
+            if (trayService != null)
+            {
+                trayService.ShowBalloon("Hotkey not registered", error);
+            }
+        }
+    }
+
+    private void OpenEqualizerApoTool(bool editor)
+    {
+        string configPath = Controller.Settings.EqualizerApoConfigPath;
+        bool opened = editor
+            ? EqualizerApoLauncher.OpenEditor(configPath, out string error)
+            : EqualizerApoLauncher.OpenConfigurator(configPath, out string error);
+        if (!opened && trayService != null)
+        {
+            trayService.ShowBalloon("Equalizer APO", error);
         }
     }
 
@@ -285,6 +457,41 @@ public partial class App : Application
         }
         isExiting = true;
         Shutdown();
+    }
+
+    private void RunOnUserInterface(Action action)
+    {
+        try
+        {
+            if (Dispatcher.CheckAccess())
+            {
+                action();
+                return;
+            }
+            Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(action));
+        }
+        catch (Exception exception)
+        {
+            LogService.Error("could not marshal a tray action to the user interface", exception);
+        }
+    }
+
+    // ── Single instance ──
+
+    private bool TryTakeSingleInstanceLock()
+    {
+        try
+        {
+            singleInstanceMutex = new Mutex(true, MutexName, out bool createdNew);
+            ownsMutex = createdNew;
+            LogService.Info("single instance lock: createdNew=" + createdNew);
+            return createdNew;
+        }
+        catch (Exception exception)
+        {
+            LogService.Error("the single instance lock could not be created, continuing anyway", exception);
+            return true;
+        }
     }
 
     private void ReleaseMutex()
@@ -299,7 +506,7 @@ public partial class App : Application
         }
         catch (Exception)
         {
-            // released from a different thread than the owner: the process is going away anyway
+            // released from a thread that does not own it: the process is going away anyway
         }
         ownsMutex = false;
     }
@@ -319,8 +526,9 @@ public partial class App : Application
         {
             showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            LogService.Error("the show-request listener could not start", exception);
             return;
         }
 
@@ -334,10 +542,11 @@ public partial class App : Application
                     {
                         continue;
                     }
-                    Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(ShowProfileWindow));
+                    RunOnUserInterface(ShowProfileWindow);
                 }
-                catch (Exception)
+                catch (Exception exception)
                 {
+                    LogService.Error("the show-request listener stopped", exception);
                     return;
                 }
             }
@@ -356,6 +565,58 @@ public partial class App : Application
         catch (Exception)
         {
             // no listener: the other copy is shutting down
+        }
+    }
+
+    // ── Diagnostics ──
+
+    private void InstallGlobalExceptionHandlers()
+    {
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs eventArguments)
+    {
+        LogService.Error("unhandled exception on the user interface thread", eventArguments.Exception);
+        eventArguments.Handled = true;
+        MessageBox.Show(
+            "Something went wrong:" + Environment.NewLine + Environment.NewLine
+            + eventArguments.Exception.GetType().Name + ": " + eventArguments.Exception.Message
+            + Environment.NewLine + Environment.NewLine + "Details were written to:"
+            + Environment.NewLine + LogService.LogFilePath,
+            "Equalizer APO Profile Switcher",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
+    }
+
+    private void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs eventArguments)
+    {
+        LogService.Error("unhandled exception on a background thread", eventArguments.ExceptionObject as Exception);
+    }
+
+    private static byte[]? LoadIconBytes()
+    {
+        try
+        {
+            StreamResourceInfo? resourceInfo = GetResourceStream(new Uri("pack://application:,,,/Assets/app.ico"));
+            if (resourceInfo == null)
+            {
+                return null;
+            }
+            using (Stream stream = resourceInfo.Stream)
+            {
+                using (MemoryStream memory = new MemoryStream())
+                {
+                    stream.CopyTo(memory);
+                    return memory.ToArray();
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            LogService.Error("the embedded icon could not be loaded", exception);
+            return null;
         }
     }
 
