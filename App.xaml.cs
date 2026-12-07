@@ -440,9 +440,10 @@ public partial class App : Application
     private void OpenEqualizerApoTool(bool editor)
     {
         string configPath = Controller.Settings.EqualizerApoConfigPath;
+        string error;
         bool opened = editor
-            ? EqualizerApoLauncher.OpenEditor(configPath, out string error)
-            : EqualizerApoLauncher.OpenConfigurator(configPath, out string error);
+            ? EqualizerApoLauncher.OpenEditor(configPath, out error)
+            : EqualizerApoLauncher.OpenConfigurator(configPath, out error);
         if (!opened && trayService != null)
         {
             trayService.ShowBalloon("Equalizer APO", error);
