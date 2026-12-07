@@ -136,6 +136,27 @@ show a UAC prompt at logon, and the settings window says which one is active.
 `settings.json` keeps the device mappings, overrides, hotkey and flags; deleting it resets the app
 to defaults.
 
+## Memory
+
+A WPF process is not small, and most of what you see in Task Manager is the framework itself. The app
+avoids what it can:
+
+- **The profile window is created on the first show**, not at startup. The global hotkey lives on its
+  own message-only window, so a tray-only session never pays for a window tree, its templates,
+  effects and 36 row elements.
+- **Hidden windows give their rows back** — the row elements are dropped when the list hides and are
+  rebuilt when it is shown again.
+- **Pages are handed back to Windows.** A few seconds after both windows are hidden (and right after
+  startup when it starts in the tray) the app collects, compacts and calls `EmptyWorkingSet`. WPF
+  never returns pages on its own, so without this the process keeps whatever it peaked at.
+- **The background GC thread is off** and the GC runs in conserve mode (`ConcurrentGarbageCollection`
+  off, `System.GC.ConserveMemory=5`).
+- **Settings → diagnostics shows the live numbers** (working set + managed heap), and the tray menu
+  has **Free memory now** for an immediate, forced trim.
+
+Typical result: 45-70 MB working set while sitting in the tray (down from ~125 MB), rising while a
+window is open and dropping again a few seconds after it is hidden.
+
 ## Troubleshooting
 
 - **No tray icon on Windows 11** — Windows 11 puts new tray icons in the hidden overflow area

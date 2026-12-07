@@ -1,6 +1,5 @@
 using System;
 using System.Runtime.InteropServices;
-using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using ApoProfileSwitcher.Models;
@@ -8,8 +7,9 @@ using ApoProfileSwitcher.Models;
 namespace ApoProfileSwitcher.Services;
 
 /// <summary>
-/// A window-wide (system wide) hotkey bound to a message-only hook on a WPF window handle.
-/// The window it is bound to may be hidden: the handle still exists, so the hotkey keeps working.
+/// A system wide hotkey bound to a message-only window owned by this service, so no WPF window has to
+/// exist (or be created at startup) for the hotkey to work. A message-only window still receives
+/// posted messages, which is exactly what WM_HOTKEY is.
 /// </summary>
 public sealed class GlobalHotkeyService : IDisposable
 {
@@ -20,9 +20,10 @@ public sealed class GlobalHotkeyService : IDisposable
     private const int ModifierWindows = 0x0008;
     private const int ModifierNoRepeat = 0x4000;
     private const int HotkeyIdentifier = 0x4150;
+    private const int HwndMessageParent = -3;
+    private const string HostWindowName = "ApoProfileSwitcherHotkeyHost";
 
     private HwndSource? messageSource;
-    private Window? hostWindow;
     private bool isRegistered;
     private bool disposed;
 
@@ -33,10 +34,9 @@ public sealed class GlobalHotkeyService : IDisposable
         get { return isRegistered; }
     }
 
-    public bool Register(Window window, HotkeyDefinition definition, out string error)
+    public bool Register(HotkeyDefinition definition, out string error)
     {
         error = string.Empty;
-        hostWindow = window;
         Unregister();
 
         if (definition == null || definition.IsEmpty)
@@ -47,17 +47,12 @@ public sealed class GlobalHotkeyService : IDisposable
 
         try
         {
-            IntPtr windowHandle = new WindowInteropHelper(window).EnsureHandle();
-            if (messageSource == null)
+            if (messageSource == null || messageSource.Handle == IntPtr.Zero)
             {
-                messageSource = HwndSource.FromHwnd(windowHandle);
-                if (messageSource == null)
-                {
-                    error = "The window handle is not available yet.";
-                    return false;
-                }
+                messageSource = CreateMessageSource();
                 messageSource.AddHook(HandleWindowMessage);
             }
+            IntPtr windowHandle = messageSource.Handle;
 
             int virtualKey = KeyInterop.VirtualKeyFromKey(definition.Key);
             if (virtualKey == 0)
@@ -86,7 +81,7 @@ public sealed class GlobalHotkeyService : IDisposable
 
     public void Unregister()
     {
-        if (!isRegistered || hostWindow == null)
+        if (!isRegistered || messageSource == null)
         {
             isRegistered = false;
             return;
@@ -94,7 +89,7 @@ public sealed class GlobalHotkeyService : IDisposable
 
         try
         {
-            IntPtr windowHandle = new WindowInteropHelper(hostWindow).Handle;
+            IntPtr windowHandle = messageSource.Handle;
             if (windowHandle != IntPtr.Zero)
             {
                 UnregisterHotKey(windowHandle, HotkeyIdentifier);
@@ -102,9 +97,22 @@ public sealed class GlobalHotkeyService : IDisposable
         }
         catch (Exception)
         {
-            // the window may already be gone
+            // the host window may already be gone
         }
         isRegistered = false;
+    }
+
+    /// <summary>Creates the hidden message-only window that owns the hotkey registration.</summary>
+    private static HwndSource CreateMessageSource()
+    {
+        HwndSourceParameters parameters = new HwndSourceParameters(HostWindowName);
+        parameters.Width = 0;
+        parameters.Height = 0;
+        parameters.WindowStyle = 0;
+        parameters.ExtendedWindowStyle = 0;
+        parameters.ParentWindow = new IntPtr(HwndMessageParent);
+        parameters.UsesPerPixelOpacity = false;
+        return new HwndSource(parameters);
     }
 
     public void Dispose()
@@ -125,6 +133,7 @@ public sealed class GlobalHotkeyService : IDisposable
             {
                 // nothing sensible to do while shutting down
             }
+            messageSource.Dispose();
             messageSource = null;
         }
     }

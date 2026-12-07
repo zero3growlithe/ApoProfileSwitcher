@@ -422,6 +422,8 @@ public partial class SettingsWindow : Window
         }
 
         lines.Add("Active profile: " + (string.IsNullOrEmpty(controller.ActiveProfileName) ? "custom config on disk" : controller.ActiveProfileName));
+        lines.Add("Memory: " + MemoryService.DescribeBytes(MemoryService.WorkingSetBytes) + " working set, "
+            + MemoryService.DescribeBytes(MemoryService.ManagedHeapBytes) + " managed heap");
         DiagnosticsText.Text = string.Join(Environment.NewLine, lines);
     }
 

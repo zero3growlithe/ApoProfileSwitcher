@@ -43,6 +43,7 @@ public sealed class TrayService : IDisposable
     public event EventHandler? OpenEditorRequested;
     public event EventHandler? OpenConfiguratorRequested;
     public event EventHandler? AutostartToggleRequested;
+    public event EventHandler? MemoryTrimRequested;
     public event EventHandler<string>? ProfileRequested;
 
     public bool IsRunning { get; private set; }
@@ -273,6 +274,15 @@ public sealed class TrayService : IDisposable
         return Drawing.SystemIcons.Application;
     }
 
+    private void OnMemoryTrimMenuClick(object? sender, EventArgs eventArguments)
+    {
+        EventHandler? handler = MemoryTrimRequested;
+        if (handler != null)
+        {
+            handler(this, EventArgs.Empty);
+        }
+    }
+
     private void RebuildMenuOnTrayThread()
     {
         if (notifyIcon == null || disposed)
@@ -332,6 +342,10 @@ public sealed class TrayService : IDisposable
             autostartItem.Checked = lastAutostartEnabled;
             autostartItem.Click += OnAutostartMenuClick;
             menu.Items.Add(autostartItem);
+
+            Forms.ToolStripMenuItem memoryItem = new Forms.ToolStripMenuItem("Free memory now");
+            memoryItem.Click += OnMemoryTrimMenuClick;
+            menu.Items.Add(memoryItem);
 
             Forms.ToolStripMenuItem reloadItem = new Forms.ToolStripMenuItem("Reload presets");
             reloadItem.Click += OnReloadMenuClick;

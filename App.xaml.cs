@@ -21,6 +21,7 @@ public partial class App : Application
     private ProfileWindow? profileWindow;
     private SettingsWindow? settingsWindow;
     private Thread? showRequestListener;
+    private DispatcherTimer? memoryTrimTimer;
     private string lastMenuSignature = string.Empty;
     private bool ownsMutex;
     private bool isExiting;
@@ -61,9 +62,6 @@ public partial class App : Application
         Controller = new AppController(settings);
         Controller.StateChanged += OnControllerStateChanged;
 
-        profileWindow = new ProfileWindow(Controller);
-        profileWindow.PrepareHandle();
-
         trayService = new TrayService(LoadIconBytes());
         WireTrayEvents();
         bool trayRunning = trayService.Start(settings.KeepTrayIcon);
@@ -99,10 +97,18 @@ public partial class App : Application
         {
             ShowProfileWindow();
         }
-        else if (!string.IsNullOrEmpty(notice))
+        else
         {
-            trayService.ShowBalloon("Equalizer APO Profile Switcher", notice);
+            // nothing on screen: give the startup allocations back once the shell has settled
+            ScheduleMemoryTrim();
+            if (!string.IsNullOrEmpty(notice) && trayService != null)
+            {
+                trayService.ShowBalloon("Equalizer APO Profile Switcher", notice);
+            }
         }
+
+        LogService.Info("startup memory: " + MemoryService.DescribeBytes(MemoryService.WorkingSetBytes)
+            + " working set, " + MemoryService.DescribeBytes(MemoryService.ManagedHeapBytes) + " managed heap");
     }
 
     protected override void OnExit(ExitEventArgs eventArguments)
@@ -132,12 +138,25 @@ public partial class App : Application
 
     public void ShowProfileWindow()
     {
+        ProfileWindow window = EnsureProfileWindow();
+        RefreshUserInterface();
+        window.ShowFromTray();
+    }
+
+    /// <summary>
+    /// Builds the profile window on first use instead of at startup. A hidden WPF window still owns
+    /// its whole visual tree (templates, brushes, effects, one element per profile), which is the
+    /// single largest block of memory this app can avoid paying for while it just sits in the tray.
+    /// </summary>
+    private ProfileWindow EnsureProfileWindow()
+    {
         if (profileWindow == null)
         {
-            return;
+            profileWindow = new ProfileWindow(Controller);
+            profileWindow.IsVisibleChanged += OnProfileWindowVisibilityChanged;
+            LogService.Info("profile window created on demand");
         }
-        RefreshUserInterface();
-        profileWindow.ShowFromTray();
+        return profileWindow;
     }
 
     public void ShowSettingsWindow()
@@ -282,6 +301,7 @@ public partial class App : Application
         trayService.OpenEditorRequested += OnTrayOpenEditorRequested;
         trayService.OpenConfiguratorRequested += OnTrayOpenConfiguratorRequested;
         trayService.AutostartToggleRequested += OnTrayAutostartToggleRequested;
+        trayService.MemoryTrimRequested += OnTrayMemoryTrimRequested;
         trayService.ProfileRequested += OnTrayProfileRequested;
     }
 
@@ -324,6 +344,25 @@ public partial class App : Application
         RunOnUserInterface(ToggleAutostart);
     }
 
+    private void OnTrayMemoryTrimRequested(object? sender, EventArgs eventArguments)
+    {
+        RunOnUserInterface(TrimMemoryFromMenu);
+    }
+
+    private void TrimMemoryFromMenu()
+    {
+        long before = MemoryService.WorkingSetBytes;
+        MemoryService.TrimNow("the tray menu asked for it", true);
+        long after = MemoryService.WorkingSetBytes;
+        if (trayService != null)
+        {
+            trayService.ShowBalloon("Memory",
+                "Working set " + MemoryService.DescribeBytes(before) + " -> "
+                + MemoryService.DescribeBytes(after) + ". Managed heap "
+                + MemoryService.DescribeBytes(MemoryService.ManagedHeapBytes) + ".");
+        }
+    }
+
     private void OnTrayProfileRequested(object? sender, string profileName)
     {
         RunOnUserInterface(delegate { SwitchToProfileFromMenu(profileName); });
@@ -356,20 +395,61 @@ public partial class App : Application
         {
             profileWindow.SuspendAutoHide(false);
         }
+        ScheduleMemoryTrim();
     }
 
     private void OnHotkeyPressed(object? sender, EventArgs eventArguments)
     {
-        if (profileWindow == null)
-        {
-            return;
-        }
-        if (profileWindow.IsVisible && profileWindow.IsActive)
+        if (profileWindow != null && profileWindow.IsVisible && profileWindow.IsActive)
         {
             profileWindow.HideToTray();
             return;
         }
         ShowProfileWindow();
+    }
+
+    private void OnProfileWindowVisibilityChanged(object? sender, DependencyPropertyChangedEventArgs eventArguments)
+    {
+        bool visible = eventArguments.NewValue is bool isVisible && isVisible;
+        if (!visible)
+        {
+            ProfileWindow? window = sender as ProfileWindow;
+            if (window != null)
+            {
+                window.ReleaseRowsWhileHidden();
+            }
+            ScheduleMemoryTrim();
+        }
+    }
+
+    /// <summary>Trims a few seconds later, so the trim does not compete with the hide animation.</summary>
+    private void ScheduleMemoryTrim()
+    {
+        if (memoryTrimTimer == null)
+        {
+            memoryTrimTimer = new DispatcherTimer();
+            memoryTrimTimer.Interval = TimeSpan.FromSeconds(4);
+            memoryTrimTimer.Tick += OnMemoryTrimTimerTick;
+        }
+        memoryTrimTimer.Stop();
+        memoryTrimTimer.Start();
+    }
+
+    private void OnMemoryTrimTimerTick(object? sender, EventArgs eventArguments)
+    {
+        if (memoryTrimTimer != null)
+        {
+            memoryTrimTimer.Stop();
+        }
+        if (profileWindow != null && profileWindow.IsVisible)
+        {
+            return;
+        }
+        if (settingsWindow != null && settingsWindow.IsVisible)
+        {
+            return;
+        }
+        MemoryService.TrimNow("both windows are hidden");
     }
 
     private void OnControllerStateChanged(object? sender, EventArgs eventArguments)
@@ -417,12 +497,12 @@ public partial class App : Application
 
     private void ApplyHotkey()
     {
-        if (hotkeyService == null || profileWindow == null || Controller == null)
+        if (hotkeyService == null || Controller == null)
         {
             return;
         }
 
-        bool registered = hotkeyService.Register(profileWindow, Controller.Settings.ShowWindowHotkey, out string error);
+        bool registered = hotkeyService.Register(Controller.Settings.ShowWindowHotkey, out string error);
         if (registered)
         {
             LogService.Info("hotkey registered: " + Controller.Settings.ShowWindowHotkey.Describe());

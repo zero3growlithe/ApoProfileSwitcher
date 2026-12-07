@@ -79,11 +79,19 @@ public partial class ProfileWindow : Window
         ApplyDisplayOrder();
     }
 
-    /// <summary>Creates the native handle while the window is still hidden, so the hotkey can bind to it.</summary>
-    public void PrepareHandle()
+    /// <summary>
+    /// Throws away the row view models (and with them the realised buttons and text blocks) while the
+    /// window is out of sight. RefreshFromController rebuilds them on the next show.
+    /// </summary>
+    public void ReleaseRowsWhileHidden()
     {
-        WindowInteropHelper helper = new WindowInteropHelper(this);
-        helper.EnsureHandle();
+        if (rows.Count == 0)
+        {
+            return;
+        }
+        naturalOrderRows.Clear();
+        rows.Clear();
+        LogService.Info("profile rows released while the window is hidden");
     }
 
     public void ShowFromTray()
