@@ -124,6 +124,10 @@ task (`schtasks /SC ONLOGON /RL HIGHEST`), which starts the app elevated at logo
 prompt. If task creation fails, the app falls back to the `HKCU\...\Run` key — that variant does
 show a UAC prompt at logon, and the settings window says which one is active.
 
+The logon entry starts the app with no switches: whether the profile list opens or the app goes
+straight to the tray is decided by **Start hidden in the tray** in the settings. An older entry may
+still carry `--tray`, which is honoured as "stay in the tray"; `--show` forces the list open.
+
 ## Data locations
 
 | What | Where |

@@ -78,7 +78,16 @@ public partial class App : Application
         Controller.Start();
         StartShowRequestListener();
 
-        bool showWindow = !settings.StartHiddenToTray || HasArgument(eventArguments.Args, "--tray");
+        // "--tray" comes from the logon entry (scheduled task or Run key) and means "stay in the tray".
+        // It used to mean the opposite here, so every logon opened the window while the option said
+        // otherwise. An explicit "--show" wins, for a shortcut that wants the list up front.
+        bool startHidden = settings.StartHiddenToTray || HasArgument(eventArguments.Args, "--tray");
+        if (HasArgument(eventArguments.Args, "--show"))
+        {
+            startHidden = false;
+        }
+
+        bool showWindow = !startHidden;
         if (!settings.IsConfigured)
         {
             ShowFirstRunWizard(settings);

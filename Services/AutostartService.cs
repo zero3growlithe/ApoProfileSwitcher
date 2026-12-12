@@ -73,7 +73,9 @@ public static class AutostartService
 
     private static bool CreateScheduledTask(string executablePath, out string error)
     {
-        string command = "\"" + executablePath + "\" --tray";
+        // No switch: the app decides at logon from its own "start hidden in the tray" setting. The
+        // "--tray" flag is still understood for entries written by an older version.
+        string command = "\"" + executablePath + "\"";
         bool created = RunSchtasks(
             new string[] { "/Create", "/TN", TaskName, "/TR", command, "/SC", "ONLOGON", "/RL", "HIGHEST", "/F" },
             out string output);
@@ -156,7 +158,7 @@ public static class AutostartService
                 {
                     return false;
                 }
-                key.SetValue(RunValueName, "\"" + executablePath + "\" --tray");
+                key.SetValue(RunValueName, "\"" + executablePath + "\"");
                 return true;
             }
         }
